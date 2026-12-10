@@ -50,6 +50,101 @@ def _report_to_dict(report: PriorityReport, top_n: int | None = None) -> dict:
     }
 
 
+def _gui_report_to_dict(
+    report: PriorityReport,
+    top_k: int,
+    token_budget: int,
+    is_demo: bool = False,
+) -> dict:
+    packed = pack_context(report, top_k=max(1, top_k), token_budget=max(100, token_budget))
+    tr = report.test_result
+    test_payload = (
+        {
+            "ran": True,
+            "passed": tr.passed,
+            "timed_out": tr.timed_out,
+            "duration_seconds": round(tr.duration_seconds, 3),
+            "stdout": tr.stdout,
+            "stderr": tr.stderr,
+            "hits": [
+                {"rel_path": h.rel_path, "line": h.line, "test_name": h.test_name}
+                for h in tr.hits
+            ],
+        }
+        if tr is not None
+        else {
+            "ran": False,
+            "passed": None,
+            "timed_out": False,
+            "duration_seconds": 0.0,
+            "stdout": "",
+            "stderr": "",
+            "hits": [],
+        }
+    )
+
+    return {
+        "root_path": report.root_path,
+        "is_demo": is_demo,
+        "total_files": report.total_files,
+        "skipped_files": report.skipped_files,
+        "total_repo_tokens": report.total_repo_tokens,
+        "total_segments": len(report.segments),
+        "total_findings": report.total_findings,
+        "parse_errors": list(report.parse_errors),
+        "test_result": test_payload,
+        "packed": {
+            "selected_ids": [s.id for s in packed.selected_segments],
+            "dependency_stubs": [
+                {
+                    "id": stub.id,
+                    "rel_path": stub.rel_path,
+                    "signature": stub.signature,
+                    "tokens_est": stub.tokens_est,
+                }
+                for stub in packed.dependency_stubs
+            ],
+            "full_repo_tokens": packed.full_repo_tokens,
+            "packed_tokens": packed.packed_tokens,
+            "saved_tokens": packed.saved_tokens,
+            "reduction_pct": packed.reduction_pct,
+            "prompt": packed.prompt,
+        },
+        "segments": [
+            {
+                "id": s.id,
+                "rel_path": s.rel_path,
+                "name": s.name,
+                "kind": s.kind,
+                "start_line": s.start_line,
+                "end_line": s.end_line,
+                "lines": f"{s.start_line}-{s.end_line}",
+                "tier": s.priority_tier,
+                "priority_score": s.priority_score,
+                "slop_score": s.slop_score,
+                "bug_risk_score": s.bug_risk_score,
+                "test_boost": s.test_boost,
+                "tokens_est": s.tokens_est,
+                "signature": s.signature,
+                "code": s.code,
+                "findings": [
+                    {
+                        "code": f.code,
+                        "category": f.category,
+                        "severity": f.severity,
+                        "line": f.line,
+                        "weight": f.weight,
+                        "message": f.message,
+                        "suggestion": f.suggestion,
+                    }
+                    for f in s.findings
+                ],
+            }
+            for s in report.segments
+        ],
+    }
+
+
 def _print_scan_table(report: PriorityReport, top_n: int, token_budget: int) -> None:
     packed = pack_context(report, top_k=min(3, max(1, top_n)), token_budget=token_budget)
     print(f"CodeAid Priority Triage — {report.root_path}")
@@ -102,6 +197,13 @@ def build_parser() -> argparse.ArgumentParser:
     demo_p.add_argument("--no-tests", action="store_true", help="Skip running fixture tests")
     demo_p.add_argument("--top", type=int, default=10, help="Number of segments to show")
     demo_p.add_argument("--budget", type=int, default=1200, help="Token budget for surgical pack")
+
+    gui_p = sub.add_parser("gui-report", help="Emit complete JSON triage & packed context for desktop UI")
+    gui_p.add_argument("path", nargs="?", default=".", help="Path to Python repository")
+    gui_p.add_argument("--demo", action="store_true", help="Analyze the bundled AI-slop demo fixture")
+    gui_p.add_argument("--run-tests", action="store_true", help="Run tests in an isolated temp copy first")
+    gui_p.add_argument("--top-k", type=int, default=2, help="Max priority segments to pack")
+    gui_p.add_argument("--budget", type=int, default=900, help="Token budget for surgical pack")
     return parser
 
 
@@ -109,9 +211,13 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
 
-    if args.command == "demo":
+    is_demo = args.command == "demo" or (args.command == "gui-report" and getattr(args, "demo", False))
+    if is_demo:
         target = DEMO_PROJECT
-        run_tests = not args.no_tests
+        if not target.is_dir():
+            print(f"Error: bundled demo fixture is not included in this build: {target}", file=sys.stderr)
+            return 2
+        run_tests = (not args.no_tests) if args.command == "demo" else bool(args.run_tests)
     else:
         target = Path(args.path).resolve()
         if not target.is_dir():
@@ -121,6 +227,19 @@ def main(argv: list[str] | None = None) -> int:
 
     test_res = run_tests_isolated(target) if run_tests else None
     report = analyze_repository(target, test_result=test_res)
+
+    if args.command == "gui-report":
+        print(
+            json.dumps(
+                _gui_report_to_dict(
+                    report,
+                    top_k=args.top_k,
+                    token_budget=args.budget,
+                    is_demo=is_demo,
+                )
+            )
+        )
+        return 0
 
     if args.command in ("scan", "demo"):
         if getattr(args, "json", False):

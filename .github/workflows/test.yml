@@ -1,0 +1,85 @@
+name: Linux CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, master, feat/*]
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test-arch:
+    name: Build and test (Arch Linux)
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install build and Qt6 dependencies
+        run: |
+          pacman -Syu --noconfirm --needed \
+            git base-devel cmake qt6-base qt6-declarative qt6-svg qt6-wayland \
+            python dbus xdg-desktop-portal
+
+      - uses: actions/checkout@v4
+
+      - name: Set up non-root tester user
+        run: |
+          useradd -m tester
+          chown -R tester .
+
+      - name: Build and run all tests
+        run: su tester -c 'dbus-run-session -- ./bin/test -V'
+
+      - name: Package tar.gz bundle
+        run: su tester -c 'SKIP_TESTS=1 ./scripts/package_linux.sh'
+
+      - name: Upload Arch Linux tar.gz artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: codeaid-linux-tar
+          path: |
+            dist/codeaid-*-linux-*.tar.gz
+            dist/codeaid-linux-*
+
+  build-and-test-debian:
+    name: Build and test (.deb on Debian)
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install build, Qt6, and dpkg dependencies
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            ca-certificates git build-essential cmake pkg-config dpkg-dev \
+            qt6-base-dev qt6-declarative-dev qt6-svg-dev qt6-wayland-dev \
+            qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-layouts \
+            qml6-module-qtquick-templates libqt6svg6 \
+            python3 dbus xdg-desktop-portal
+
+      - uses: actions/checkout@v4
+
+      - name: Set up non-root tester user
+        run: |
+          useradd -m tester
+          chown -R tester .
+
+      - name: Build and run all tests
+        run: su tester -c 'dbus-run-session -- ./bin/test -V'
+
+      - name: Package .deb bundle
+        run: su tester -c 'SKIP_TESTS=1 ./scripts/package_linux.sh'
+
+      - name: Verify .deb metadata
+        run: dpkg-deb --info dist/codeaid_*.deb && dpkg-deb --contents dist/codeaid_*.deb
+
+      - name: Upload Debian .deb artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: codeaid-linux-deb
+          path: dist/codeaid_*.deb
