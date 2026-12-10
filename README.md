@@ -29,7 +29,50 @@ python3 -m codeaid scan /path/to/repo
 python3 -m codeaid pack /path/to/repo --run-tests --budget 1000 --out surgical_prompt.md
 ```
 
-### Streamlit Dashboard (optional UI)
+## Standalone Linux Desktop App (Qt Quick)
+
+CodeAid ships as a native Linux Qt Quick desktop application (`codeaid`) that embeds the Python AST engine directly inside the compiled binary, follows your Omarchy theme and language live, and also supports headless CLI subcommands (`codeaid scan`, `codeaid pack`, `codeaid diagnose`).
+
+### Build, Test, and Install Locally (Linux)
+
+Requires `cmake`, `base-devel`, `qt6-base`, `qt6-declarative`, `qt6-svg`, `qt6-wayland`, and `python` (Python 3.11+):
+
+```bash
+# Build native executable and run C++/Qt + Python test suites
+./bin/test -V
+
+# Install executable, .desktop entry, and icon to ~/.local (appears in app launcher)
+cmake --install build --prefix ~/.local
+
+# Launch the desktop app (or pass a folder path)
+codeaid
+codeaid /path/to/python/repo
+```
+
+### Package & Publish Linux Executable (`.deb` & `.tar.gz`)
+
+```bash
+# Build, verify tests, and emit .deb, .tar.gz, standalone binary, and combined bundle in dist/
+./scripts/package_linux.sh
+```
+
+Push a `v*` tag (e.g. `git tag v0.1.0 && git push origin v0.1.0`) to trigger `.github/workflows/release.yml` and publish the `.deb` package, `.tar.gz` archive, standalone Linux executable, and combined bundle to GitHub Releases.
+
+### Desktop Keyboard Shortcuts
+
+| Key | Action |
+| --- | --- |
+| `Space` | Analyze and rank segments |
+| `1` – `4` | Switch workspace tab |
+| `Up` / `Down` | Select previous or next segment |
+| `Enter` | Open selected segment in inspector |
+| `B` | Browse for a local Python folder |
+| `C` | Copy surgical prompt to clipboard |
+| `S` | Save surgical prompt as Markdown |
+| `?` / `F1` | Show or hide the shortcuts overlay |
+| `Q` / `Ctrl+Q` | Quit |
+
+### Streamlit Dashboard (optional fallback UI)
 
 ```bash
 python3 -m venv .venv

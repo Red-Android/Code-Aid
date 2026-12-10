@@ -1,0 +1,18 @@
+<RCC>
+    <qresource prefix="/">
+        <file alias="Main.qml">Main.qml</file>
+        <file alias="codeaid.svg">../share/codeaid.svg</file>
+        <file alias="i18n/en.json">i18n/en.json</file>
+        <file alias="i18n/da.json">i18n/da.json</file>
+
+        <file alias="engine/codeaid/__init__.py">../codeaid/__init__.py</file>
+        <file alias="engine/codeaid/__main__.py">../codeaid/__main__.py</file>
+        <file alias="engine/codeaid/analyzer.py">../codeaid/analyzer.py</file>
+        <file alias="engine/codeaid/cli.py">../codeaid/cli.py</file>
+        <file alias="engine/codeaid/models.py">../codeaid/models.py</file>
+        <file alias="engine/codeaid/packer.py">../codeaid/packer.py</file>
+        <file alias="engine/codeaid/provider.py">../codeaid/provider.py</file>
+        <file alias="engine/codeaid/segmenter.py">../codeaid/segmenter.py</file>
+        <file alias="engine/codeaid/test_runner.py">../codeaid/test_runner.py</file>
+    </qresource>
+</RCC>

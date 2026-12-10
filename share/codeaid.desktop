@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=CodeAid
+Name[da]=CodeAid
+Comment=Zero-token AST segmentation, AI slop detector, and surgical Python debugger
+Comment[da]=Nul-token AST-segmentering, AI-slop-detektor og kirurgisk Python-debugger
+Exec=codeaid %f
+Icon=codeaid
+Terminal=false
+Categories=Development;Utility;
+StartupWMClass=codeaid

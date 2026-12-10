@@ -1,0 +1,124 @@
+name: Release Linux Executable Bundle
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-tar-arch:
+    name: Build .tar.gz & standalone Linux executable
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install build and Qt6 dependencies
+        run: |
+          pacman -Syu --noconfirm --needed \
+            git base-devel cmake qt6-base qt6-declarative qt6-svg qt6-wayland \
+            python dbus xdg-desktop-portal
+
+      - uses: actions/checkout@v4
+
+      - name: Set up non-root builder user
+        run: |
+          useradd -m builder
+          chown -R builder .
+
+      - name: Test and package .tar.gz
+        run: su builder -c 'dbus-run-session -- ./scripts/package_linux.sh'
+
+      - name: Upload tar artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-tar
+          path: |
+            dist/codeaid-linux-*
+            dist/codeaid-*-linux-*.tar.gz
+          if-no-files-found: error
+
+  build-deb-debian:
+    name: Build .deb package
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install build, Qt6, and dpkg dependencies
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            ca-certificates git build-essential cmake pkg-config dpkg-dev \
+            qt6-base-dev qt6-declarative-dev qt6-svg-dev qt6-wayland-dev \
+            qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-layouts \
+            qml6-module-qtquick-templates libqt6svg6 \
+            python3 dbus xdg-desktop-portal
+
+      - uses: actions/checkout@v4
+
+      - name: Set up non-root builder user
+        run: |
+          useradd -m builder
+          chown -R builder .
+
+      - name: Test and package .deb
+        run: su builder -c 'dbus-run-session -- ./scripts/package_linux.sh'
+
+      - name: Upload deb artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-deb
+          path: dist/codeaid_*.deb
+          if-no-files-found: error
+
+  publish-release:
+    name: Assemble bundle & publish GitHub Release
+    needs: [build-tar-arch, build-deb-debian]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Assemble published bundle (.deb + .tar.gz)
+        run: |
+          mkdir -p release-out bundle-stage
+          cp artifacts/release-deb/codeaid_*.deb release-out/
+          cp artifacts/release-tar/codeaid-linux-* release-out/
+          for f in artifacts/release-tar/codeaid-*-linux-*.tar.gz; do
+            case "$f" in
+              *-bundle.tar.gz) ;;
+              *) cp "$f" release-out/ ;;
+            esac
+          done
+
+          cp release-out/* bundle-stage/
+          cp README.md LICENSE bundle-stage/
+          (cd bundle-stage && sha256sum codeaid* > SHA256SUMS)
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml | head -n1)"
+          version="${version:-0.1.0}"
+          tar -C bundle-stage -czf "release-out/codeaid-${version}-linux-x86_64-bundle.tar.gz" .
+          (cd release-out && sha256sum * > "codeaid-${version}-linux-x86_64.sha256")
+          ls -lh release-out/
+
+      - name: Upload combined bundle workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: codeaid-linux-bundle
+          path: release-out/*
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: release-out/*

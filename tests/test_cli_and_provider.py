@@ -40,6 +40,20 @@ class TestCliAndProvider(unittest.TestCase):
         self.assertEqual(resp.mode, "offline")
         self.assertIn("Nebius API key is not configured", resp.content)
 
+    def test_cli_gui_report_demo_json(self) -> None:
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = main(["gui-report", "--demo", "--run-tests", "--top-k", "2", "--budget", "900"])
+        self.assertEqual(rc, 0)
+        payload = json.loads(buf.getvalue())
+        self.assertTrue(payload["is_demo"])
+        self.assertTrue(payload["test_result"]["ran"])
+        self.assertFalse(payload["test_result"]["passed"])
+        self.assertGreater(len(payload["segments"]), 0)
+        self.assertIn("code", payload["segments"][0])
+        self.assertIn("prompt", payload["packed"])
+        self.assertGreater(payload["packed"]["packed_tokens"], 0)
+
     def test_app_py_compiles(self) -> None:
         app_path = Path(__file__).resolve().parent.parent / "app.py"
         py_compile.compile(str(app_path), doraise=True)
